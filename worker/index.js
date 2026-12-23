@@ -1,7 +1,7 @@
 // Reads an invitation photo with Workers AI (free plan) and returns the event details as JSON.
 // Only people signed in to the app can use it, a few times a day each. The photo is not stored.
 const PROJECT = 'maatafa-78873', ORIGIN = 'https://roip27.github.io', MODEL = '@cf/google/gemma-4-26b-a4b-it';
-const PER_USER = 10, PER_DAY = 150, MAX = 2.2e6;
+const PER_USER = 30, PER_DAY = 400, MAX = 2.2e6;
 const JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const EVENTS = ['wedding', 'bar_mitzvah', 'bat_mitzvah', 'brit', 'brita', 'henna', 'bachelor', 'round_birthday', 'birthday', 'housewarming', 'challah', 'other'];
 const S = { type: 'string' }, N = { type: 'integer' }, E = (...v) => ({ type: 'string', enum: [...v, ''] });

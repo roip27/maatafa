@@ -25,7 +25,7 @@
   }
   function area(city) { var c = plain(city); return c && Object.keys(TOWNS).find(function (k) { return TOWNS[k].split(',').some(function (t) { return plain(t) === c; }); }) || ''; }
   var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-  var MSG = { signin: 'כדי למלא מתוך הזמנה צריך להיכנס עם Google.', limit: 'אפשר לקרוא עד 10 הזמנות ביום. נסו שוב מחר, או מלאו ידנית.', quota: 'קריאת ההזמנות נגמרה להיום. אפשר למלא ידנית.', bad_image: 'לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.', none: 'לא מצאנו פרטי אירוע בתמונה. נסו תמונה חדה יותר, או מלאו ידנית.', failed: 'הקריאה לא הצליחה. נסו שוב, או מלאו ידנית.' };
+  var MSG = { signin: 'כדי למלא מתוך הזמנה צריך להיכנס עם Google.', limit: 'אפשר לקרוא עד 30 הזמנות ביום. נסו שוב מחר, או מלאו ידנית.', quota: 'קריאת ההזמנות נגמרה להיום. אפשר למלא ידנית.', bad_image: 'לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.', none: 'לא מצאנו פרטי אירוע בתמונה. נסו תמונה חדה יותר, או מלאו ידנית.', failed: 'הקריאה לא הצליחה. נסו שוב, או מלאו ידנית.' };
   var txt = function (v, n) { return String(typeof v === 'string' || typeof v === 'number' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n); }, two = function (n) { return ('0' + n).slice(-2); };
   function gem(s) { // the day of a Hebrew date, e.g. ט"ז = 16
     var w = txt(s, 60).replace(/["'׳״`´’”]/g, '').split(' ').filter(function (x) { return !/^(יום|ליל|ערב|אור|ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)$/.test(x); })[0] || '';
