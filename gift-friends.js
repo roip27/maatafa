@@ -9,7 +9,7 @@
   function limit(p) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, 10000); })]); }
   function details(e) {
     var d = { title: String(e.title || '').slice(0, 120), personName: String(e.personName || '').slice(0, 80), venueName: String(e.venueName || '').slice(0, 80), location: String(e.location || '').slice(0, 120), cancelled: !!e.cancelled };
-    F.forEach(function (k) { if (e.input[k] !== undefined) d[k] = e.input[k]; }); return d;
+    F.forEach(function (k) { if (e.input[k] !== undefined) d[k] = e.input[k]; }); if (e.stops && e.stops.length > 1) d.stops = JSON.stringify(e.stops).slice(0, 3000); return d;
   }
   // names: who else is attached, so that the friends can see each other's names
   var same = function (a, b) { var k = Object.keys(Object.assign({}, a, b)); return k.every(function (x) { return x === 'names' || (a[x] || '') === (b[x] || ''); }); };
@@ -29,7 +29,7 @@
       if (same(mine, want)) return;
       var input = Object.assign({}, e.input); F.forEach(function (k) { if (n[k] === undefined) delete input[k]; else input[k] = n[k]; });
       var r = S.calc(input), follows = e.planned === undefined || e.planned === e.chosen;
-      S.put(Object.assign({}, e, { input: input, title: n.title, personName: n.personName, venueName: n.venueName || undefined, location: n.location || undefined,
+      S.put(Object.assign({}, e, { input: input, title: n.title, personName: n.personName, venueName: n.venueName || undefined, location: n.location || undefined, stops: S.stops(n.stops),
         result: { min: r.min, rec: r.rec, generous: r.generous, chai: r.chai }, chosen: r.rec, planned: follows ? r.rec : e.planned,
         cancelled: want.cancelled || undefined, cancelledByOwner: n.cancelled || undefined }));
     });

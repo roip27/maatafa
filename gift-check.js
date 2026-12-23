@@ -51,7 +51,10 @@
   async function run(a) {
     var o = { city: a.city, address: a.address, venue: a.venue, ok: [], fixed: [], warn: [], maybe: [], map: false }, town, st = null;
     try {
-      if (a.city) { var t = findTown(a.city, await towns()); town = t.hit; if (town && t.fixed) { o.city = town.name; o.fixed.push([a.city, town.name]); } else if (!town) o.warn.push('היישוב "' + a.city + '" לא נמצא ברשימת היישובים'); }
+      if (a.city) { var t = findTown(a.city, await towns()); town = t.hit; if (town && t.fixed) { o.city = town.name; o.fixed.push([a.city, town.name]); } else if (!town) {
+        // perhaps a neighbourhood: when the map knows only one, its town is added
+        var h = (await get(MAP + 'api/?limit=8&q=' + encodeURIComponent(a.city) + BOX)).features || [], in_ = {}; h.forEach(function (f) { var p = f.properties; if (p.osm_key === 'place' && p.city && norm(p.name) === norm(a.city)) in_[p.city] = 1; });
+        var only = Object.keys(in_), ht = only.length === 1 && findTown(only[0], await towns()).hit; if (ht) { town = ht; o.hood = a.city; o.city = a.city + ', ' + ht.name; } else o.warn.push('"' + a.city + '" לא נמצא ברשימת היישובים. אם זו שכונה, הוסיפו את שם העיר'); } }
       var m = /^(.*?[א-ת][^0-9]*?)[\s,]*(\d.*)?$/.exec(a.address || '');
       if (town && m && tkey(m[1]) !== tkey(town.name)) {
         var L = await streets(town.id), s = m[1].trim(), f = findStreet(s, L); st = f.hit || null;

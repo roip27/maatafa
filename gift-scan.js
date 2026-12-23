@@ -67,13 +67,27 @@
     var d = +r.day, m = +r.month, y = +r.year, w = +r.weekday; if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return hebDate(r, now);
     if (y > 0 && y < 100) y += 2000; var mk = function (y) { var x = new Date(y, m - 1, d, 12); return x.getMonth() === m - 1 ? x : null; }, x, warn = [];
     if (!(y >= 2000 && y <= now.getFullYear() + 5)) { // no year: the next such date, on the right weekday if one is written
-      y = now.getFullYear(); var c = [y, y + 1, y + 2].map(mk).filter(function (q) { return q && q >= new Date(now.getFullYear(), now.getMonth(), now.getDate()); });
-      x = (w && c.find(function (q) { return q.getDay() + 1 === w; })) || c[0]; warn.push('השנה לא כתובה בהזמנה, אז בדקו אותה');
+      y = now.getFullYear(); var old = mk(y - 1), c = [y, y + 1, y + 2].map(mk).filter(function (q) { return q && q >= new Date(now.getFullYear(), now.getMonth(), now.getDate()); });
+      x = w && c.find(function (q) { return q.getDay() + 1 === w; });
+      if (!x && w && old && old.getDay() + 1 === w) { x = old; warn.push('השנה לא כתובה, ולפי יום ' + DAYS[w - 1] + ' זו הזמנה מ־' + (y - 1) + '. אם האירוע השנה, תקנו את התאריך'); }
+      else { x = x || c[0]; warn.push('השנה לא כתובה בהזמנה, אז בדקו אותה'); }
     } else x = mk(y);
     if (!x) return { warn: ['התאריך בהזמנה לא ברור'] };
     if (w >= 1 && w <= 7 && x.getDay() + 1 !== w) warn.push('בהזמנה כתוב יום ' + DAYS[w - 1] + ', אבל התאריך שקראנו יוצא ביום ' + DAYS[x.getDay()] + '. בדקו את התאריך');
     else { var g = gem(r.hebrew_date), h = hday(x), n = new Date(x); n.setDate(n.getDate() + 1); if (g && h && g !== h && g !== hday(n)) warn.push('התאריך הלועזי לא מתאים לתאריך העברי שבהזמנה. בדקו אותו'); }
     return { date: iso(x), warn: warn };
+  }
+  // an invitation to several places: a synagogue and then a meal. Two times at one place are one stop
+  function stops(r) {
+    var L = [], key = function (s) { return plain(s).replace(/^(אולמי|אולם|בית כנסת|בית הכנסת|מסעדת|גן|גני) /, ''); };
+    (Array.isArray(r.stops) ? r.stops : []).slice(0, 5).forEach(function (s) {
+      if (!s || typeof s !== 'object') return; var t = /^(\d{1,2}):(\d{2})$/.exec(txt(s.time, 5));
+      var p = { label: txt(s.label, 30), kind: s.kind, name: txt(s.name, 80), address: txt(s.address, 70), city: txt(s.city, 40), time: t && +t[1] < 24 ? two(+t[1]) + ':' + t[2] : '' }, k = key(p.name); if (!p.name && !p.address) return;
+      var e = L.find(function (x) { var q = key(x.name); return k && q ? q === k || q.indexOf(k) >= 0 || k.indexOf(q) >= 0 : p.address && p.address === x.address; });
+      if (e) { e.address = e.address || p.address; e.city = e.city || p.city; e.time = e.time || p.time; } else L.push(p);
+    });
+    if (L.length < 2) return null; var v = key(txt(r.venue_name, 80)), m = L.findIndex(function (x) { return v && key(x.name) && (key(x.name).indexOf(v) >= 0 || v.indexOf(key(x.name)) >= 0); });
+    if (m < 0) L.forEach(function (x, i) { if (x.kind === 'meal' || x.kind === 'party') m = i; }); if (m < 0) m = L.length - 1; L[m].main = true; return L;
   }
   var join = function (a, c) { return !a ? c || '' : !c || a.indexOf(c) >= 0 ? a : a + ', ' + c; };
   function fields(r, now) {
@@ -92,6 +106,7 @@
     if (put(v, 'שם המקום')) o.venueName = v; if (put(a, 'כתובת')) o.location = a;
     if (VEN.indexOf(r.venue_type) >= 0) o.input.venue = r.venue_type; var g = area(txt(r.city, 40)); if (put(g, 'אזור')) o.input.region = g;
     if (LEV.indexOf(r.venue_level) >= 0 && v) { o.input.level = r.venue_level; o.input.luxury = r.venue_level !== 'standard'; o.level = true; }
+    var st = stops(r); if (st) { o.stops = st; var mn = st.find(function (x) { return x.main; }); if (!v) { v = o.venueName = mn.name; } }
     o.empty = !o.input.date && !o.personName && !o.venueName; return o;
   }
   async function shrink(file, side, max) {
@@ -113,6 +128,14 @@
     if (window.GIFT_CHECK && (o.raw.city || o.raw.address)) {
       if (step) step('check'); var k = await window.GIFT_CHECK.run({ city: o.raw.city, address: o.raw.address, venue: o.venueName || '', home: o.input.venue === 'home' || o.input.venue === 'abroad' });
       if (o.input.venue !== 'abroad') { o.check = k; if (k.venue) o.venueName = k.venue; o.location = join(k.address, k.city); var g = area(k.city || ''); if (g) o.input.region = g; if (k.added && o.missing.indexOf('כתובת') >= 0) { o.missing.splice(o.missing.indexOf('כתובת'), 1); o.filled.push('כתובת'); } }
+    }
+    if (o.stops) { // the other places are checked too, and every place is kept as one line
+      for (var s of o.stops) {
+        if (s.main) { s.name = o.venueName || s.name; s.location = o.location || join(s.address, s.city); if (!o.location) o.location = s.location; continue; }
+        if (window.GIFT_CHECK && (s.city || s.address)) { var q = await window.GIFT_CHECK.run({ city: s.city, address: s.address, venue: s.name }); s.name = q.venue || s.name; s.address = q.address; s.city = q.city; if (o.check) { o.check.fixed = o.check.fixed.concat(q.fixed); o.check.warn = o.check.warn.concat(q.warn); } }
+        s.location = join(s.address, s.city);
+      }
+      o.stops = o.stops.map(function (s) { return s.main ? { main: true, label: s.label, time: s.time } : { label: s.label, time: s.time, name: s.name, location: s.location }; });
     }
     return o;
   }
