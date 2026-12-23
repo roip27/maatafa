@@ -30,6 +30,14 @@
     catch (e) { var a = h.get('access_token'); if (!a) throw e; console.warn('id token refused, trying the access token', e); await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(null, a)); }
   }
 
+  // phones freeze a page in the background and the live connection can die quietly: reconnect on return
+  function wake() {
+    var hid = 0, on = false;
+    var again = function () { if (on) return; on = true; F.disableNetwork(db).then(function () { return F.enableNetwork(db); }).catch(function (e) { console.error('reconnect', e); }).then(function () { on = false; }); };
+    document.addEventListener('visibilitychange', function () { if (document.hidden) hid = Date.now(); else if (hid && Date.now() - hid > 15000) again(); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) again(); });
+  }
+
   // friends and shared events; the Firestore rules allow each of these only to the people involved
   function social(u, name) {
     var mail = (u.email || '').toLowerCase();
@@ -52,7 +60,9 @@
       links: function (ok, bad) { return F.onSnapshot(mine('links'), function (s) { ok(list(s)); }, bad); },
       unlink: function (id) { return F.deleteDoc(F.doc(db, 'links', id)); },
       shares: function (ok, bad) { return F.onSnapshot(mine('shared'), function (s) { ok(list(s)); }, bad); },
-      share: function (id, d) { return F.setDoc(F.doc(db, 'shared', id), d); },
+      // the owner's fields only, so the friends' answers in "going" stay
+      share: function (id, d) { return F.setDoc(F.doc(db, 'shared', id), d, { mergeFields: ['owner', 'ownerName', 'members', 'details'] }); },
+      going: function (id, v) { return F.updateDoc(F.doc(db, 'shared', id), new F.FieldPath('going', u.uid), v); },
       unshare: function (id) { return F.deleteDoc(F.doc(db, 'shared', id)); }
     };
   }
@@ -60,12 +70,12 @@
     // calls onUser(null) when signed out, or onUser({id, email, col}) when signed in
     connect: async function (onUser) {
       var m = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore.js')]);
-      A = m[1]; F = m[2]; var app = m[0].initializeApp(CONFIG); auth = A.getAuth(app); auth.languageCode = 'he'; db = F.getFirestore(app); var failed = null; try { await back(); } catch (e) { failed = e; }
+      A = m[1]; F = m[2]; var app = m[0].initializeApp(CONFIG); auth = A.getAuth(app); auth.languageCode = 'he'; db = F.getFirestore(app); wake(); var failed = null; try { await back(); } catch (e) { failed = e; }
       A.onAuthStateChanged(auth, function (u) {
         if (!u) return onUser(null);
         var path = ['users', u.uid, 'journal'], name = String(u.displayName || (u.email || '').split('@')[0] || 'חבר').slice(0, 60);
         onUser({
-          id: u.uid, email: u.email || '', name: name, social: social(u, name), col: {
+          id: u.uid, email: u.email || '', name: name, photo: /^https:/.test(u.photoURL || '') ? u.photoURL : '', social: social(u, name), col: {
             doc: function (id) { var r = F.doc.apply(null, [db].concat(path, id)); return { set: function (v) { return F.setDoc(r, v); }, delete: function () { return F.deleteDoc(r); } }; },
             onSnapshot: function (ok, bad) { return F.onSnapshot(F.collection.apply(null, [db].concat(path)), { includeMetadataChanges: true }, ok, bad); }
           }

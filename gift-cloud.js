@@ -78,7 +78,7 @@
     error: 'אין כרגע חיבור לשמירה ברשת. הנתונים שמורים במכשיר הזה ויישלחו כשהחיבור יחזור.'
   };
   window.GIFT_CLOUD = {
-    start: start, notice: notice, signIn: signIn, signOut: signOut, email: function () { return me && me.email || ''; }, text: function (c) { return TEXT[c] || TEXT.connecting; },
+    start: start, notice: notice, signIn: signIn, signOut: signOut, profile: function () { return me && { name: me.name, email: me.email || '', photo: me.photo || '' }; }, email: function () { return me && me.email || ''; }, text: function (c) { return TEXT[c] || TEXT.connecting; },
     put: function (k, it) { queue(k + '_' + it.id, it); }, del: function (k, id) { queue(k + '_' + id, null); }
   };
 })();

@@ -57,16 +57,23 @@ service cloud.firestore {
     // אירוע משותף: החברים רואים, רק מי שיצר משנה
     match /shared/{id} {
       function valid() {
-        return request.resource.data.keys().hasOnly(['owner', 'ownerName', 'members', 'details'])
+        return request.resource.data.keys().hasOnly(['owner', 'ownerName', 'members', 'details', 'going'])
           && request.resource.data.owner == request.auth.uid
           && request.auth.uid in request.resource.data.members
           && request.resource.data.members.size() <= 50
           && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 60
           && request.resource.data.details is map;
       }
+      // חבר יכול לשנות רק את התשובה שלו: מגיע או לא מגיע
+      function answer() {
+        return request.auth.uid in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['going'])
+          && request.resource.data.going.diff(resource.data.get('going', {})).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.going[request.auth.uid] in ['yes', 'no'];
+      }
       allow read: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() && valid();
-      allow update: if signedIn() && resource.data.owner == request.auth.uid && valid();
+      allow update: if signedIn() && ((resource.data.owner == request.auth.uid && valid()) || answer());
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
     }
   }
