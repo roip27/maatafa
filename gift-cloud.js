@@ -54,11 +54,15 @@
   }
   async function start(store) {
     S = store; S.set({ cloud: 'connecting' }); window.addEventListener('online', flush);
-    try { await B.connect(onUser); } catch (e) { console.error('cloud', e); status('error'); }
+    try { await B.connect(onUser); } catch (e) {
+      console.error('cloud', e); if (!/sign-in|google|auth/.test(String(e && (e.code || e.message)))) return status('error');
+      notice('הכניסה לא הושלמה. נסו שוב.'); setTimeout(function () { notice(''); }, 8000);
+    }
   }
   async function signIn() {
     try { await B.signIn(); notice(''); } catch (e) {
       var k = e && e.code || ''; if (/popup-closed|cancelled-popup/.test(k)) return; console.error('sign in', e);
+      if (k === 'app/in-app-browser') return S.set({ inapp: true });
       notice(/popup-blocked/.test(k) ? 'הדפדפן חסם את חלון הכניסה. צריך לאשר חלונות קופצים ולנסות שוב.' : 'הכניסה לא הצליחה. כדאי לפתוח את הקישור בדפדפן Chrome או Safari ולנסות שוב.');
       setTimeout(function () { notice(''); }, 8000);
     }
