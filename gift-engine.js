@@ -46,9 +46,36 @@
     return { list: out, plate: plates.length && (x.venue === 'hall' || x.venue === 'restaurant') && s.venue !== 'abroad' ? Math.round(plates.reduce(function (a, b) { return a + b; }, 0) / plates.length) : undefined };
   }
   function label() { var d = window.GIFT_DATA && window.GIFT_DATA.updated.split('-'); return d ? MONTH[+d[1] - 1] + ' ' + d[0] : 'דצמבר 2026'; }
+  // What they once gave, turned into a fair return for this event: the gift in today's prices, relative to
+  // what the sites suggest today for the event and party they came with, applied to this event's amount.
+  function giveBack(s, tier, amount) {
+    var g = s.theyGave; if (!g || !(g.amount > 0)) return null;
+    var now = new Date().getFullYear(), years = Math.max(0, now - (g.year || now));
+    var today = g.amount * Math.pow(window.GIFT_DATA.sites.calculatzia.giftIndexYearly || 1.06, years), norm = 0;
+    ['-01-12', '-07-13'].forEach(function (d) {
+      var S = sites({ eventType: g.eventType || 'wedding', relation: s.relation, venue: 'hall', level: 'standard', region: s.region, date: now + d, adults: g.adults || 2, teens: 0, kids: g.kids || 0 }, tier);
+      norm += S.list.reduce(function (a, o) { return a + o.v; }, 0) / S.list.length / 2;
+    });
+    return { today: today, value: amount * today / norm };
+  }
+  var THEIR = { wedding: 'חתונה', bar_mitzvah: 'בר/בת מצווה', brit: 'ברית', henna: 'חינה', birthday: 'יום הולדת', other: 'אירוע אחר' };
+  var nis = function (n) { return (Math.round(n / 10) * 10).toLocaleString('en-US') + ' ₪'; };
+  // equal weight to the average and to the fair return
+  function blend(s, tier, R, P, notes) {
+    var b = giveBack(s, tier, R); if (!b) return null; var g = s.theyGave;
+    P.push({ label: 'מה שהם נתנו לכם (חצי מהמשקל)', delta: (b.value - R) / 2 });
+    notes.push('הם נתנו לכם ' + g.amount.toLocaleString('en-US') + ' ₪ ב־' + g.year + ' (' + THEIR[g.eventType || 'wedding'] + '). במחירי היום זה כ־' + nis(b.today) + ', ובהתאמה לאירוע הזה ולהרכב שלכם: כ־' + nis(b.value) + '.');
+    return b;
+  }
+  function ownWith(s, own, tier) {
+    var P = own.factors.slice(0, -1), notes = own.notes.slice(), R = P.reduce(function (a, p) { return a + p.delta; }, 0), b = blend(s, tier, R, P, notes); if (!b) return own;
+    var r = (R + b.value) / 2, rec = r50(r), chai = Math.max(18, Math.ceil(rec / 18) * 18);
+    return Object.assign({}, own, { rec: rec, chai: chai, min: Math.min(rec, own.min, r50(b.value)), generous: Math.max(rec + 50, own.generous, r50(b.value)), notes: notes,
+      factors: P.concat([{ label: 'עיגול ל־50', delta: rec - r }]), chaiFactors: P.concat([{ label: 'עיגול לח״י', delta: chai - r }]) });
+  }
   // own = the app's own result, h = helpers from the app: base tier and tier -> [low, high]
   function apply(s, own, h) {
-    var tier = h.tier(s), S = sites(s, tier); if (!S) return own;
+    var tier = h.tier(s), S = sites(s, tier); if (!S) return ownWith(s, own, tier);
     var vals = S.list.map(function (o) { return o.v; }), n = vals.length, avg = vals.reduce(function (a, b) { return a + b; }, 0) / n;
     var P = [{ label: n === 1 ? 'לפי ' + NAME[S.list[0].id] + ' (האתר היחיד עם האירוע)' : 'ממוצע ' + n + ' אתרים', delta: avg }], R = avg, F = 1;
     var mul = function (t, f) { if (Math.abs(f - 1) < 1e-9) return; P.push({ label: t, delta: R * (f - 1) }); R *= f; F *= f; };
@@ -58,11 +85,11 @@
     if (s.venue === 'abroad') mul('מקום: חו"ל', .8);
     if (s.secondEvent) mul('אירוע שני של אותה משפחה', .75);
     var lo = Math.min.apply(null, vals) * F, hi = Math.max.apply(null, vals) * F; if (n === 1) { lo *= .85; hi *= 1.15; }
-    if (own.reciprocity > R) { P.push({ label: 'מה שהם שמו לכם ב־' + s.theyGave.year + ', צמוד למדד', delta: own.reciprocity - R }); R = own.reciprocity; }
+    var notes = n > 1 ? ['לפני התאמות: ' + S.list.map(function (o) { return NAME[o.id] + ' ' + o.v.toLocaleString('en-US'); }).join(' · ') + ' ₪'] : [];
+    var back = blend(s, tier, R, P, notes); if (back) { lo = Math.min(lo, back.value); hi = Math.max(hi, back.value); R = (R + back.value) / 2; }
     if (s.giftValue > 0) { P.push({ label: 'מתנה נוספת שאתם מביאים', delta: -s.giftValue }); R -= s.giftValue; lo -= s.giftValue; hi -= s.giftValue; }
     R = Math.max(0, R);
     var rec = r50(R), chai = Math.max(18, Math.ceil(rec / 18) * 18);
-    var notes = n > 1 ? ['לפני התאמות: ' + S.list.map(function (o) { return NAME[o.id] + ' ' + o.v.toLocaleString('en-US'); }).join(' · ') + ' ₪'] : [];
     if (own.noNorm) notes.push('לקרבה כזאת אין נורמה מקובלת, והסכום הוא החלטה שלך.');
     return Object.assign({}, own, {
       min: Math.min(rec, r50(lo)), rec: rec, generous: Math.max(rec + 50, r50(hi)), chai: chai,

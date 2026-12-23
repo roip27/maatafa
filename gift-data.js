@@ -11,7 +11,7 @@ window.GIFT_DATA = {
       "day": {"thursday": 1.05, "friday": 1.05, "saturday": 1, "midweek": 0.95},
       "event": {"wedding": 1, "henna": 0.85, "bar": 0.85, "brit": 0.7},
       "closeness": {"acquaintance": 1, "friend": 1.2, "close": 1.5, "best": 2.2, "far": 1.35, "near": 1.8, "first": 2.8},
-      "kid": 0.6, "notAttending": 0.45
+      "kid": 0.6, "notAttending": 0.45, "giftIndexYearly": 1.06
     },
     "karamel": {
       "checked": "2026-12-23", "active": true, "url": "https://www.karamel.co.il/כמה_כסף_לתת_לאירוע.asp",
