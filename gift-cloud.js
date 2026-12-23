@@ -56,7 +56,7 @@
     S = store; S.set({ cloud: 'connecting' }); window.addEventListener('online', flush);
     try { await B.connect(onUser); } catch (e) {
       console.error('cloud', e); if (!/sign-in|google|auth/.test(String(e && (e.code || e.message)))) return status('error');
-      notice('הכניסה לא הושלמה. נסו שוב.'); setTimeout(function () { notice(''); }, 8000);
+      notice('הכניסה לא הושלמה. נסו שוב. (' + String(e.code || e.message).slice(0, 60) + ')'); setTimeout(function () { notice(''); }, 20000);
     }
   }
   async function signIn() {

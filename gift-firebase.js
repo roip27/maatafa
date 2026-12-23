@@ -7,7 +7,7 @@
   };
   var V = 'https://www.gstatic.com/firebasejs/10.12.2/', A, F, auth, db;
   // Sign-in in the same tab, with no pop-up: needs REDIRECT listed under the web client's authorized redirect URIs.
-  var CLIENT = '791401409562-8673ffq5e0um54u5jq1n2cn9fa83kg37.apps.googleusercontent.com', REDIRECT = 'https://roip27.github.io/maatafa/', SAME_TAB = false, WAY = 'maatafa.signin';
+  var CLIENT = '791401409562-8673ffq5e0um54u5jq1n2cn9fa83kg37.apps.googleusercontent.com', REDIRECT = 'https://roip27.github.io/maatafa/', SAME_TAB = true, WAY = 'maatafa.signin';
   var UA = navigator.userAgent, IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
   var alone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   // browsers inside other apps: Google refuses to sign in there
@@ -15,7 +15,7 @@
   var rnd = function () { return Array.from(crypto.getRandomValues(new Uint8Array(20)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); };
   function leave() {
     var w = { state: rnd(), nonce: rnd(), at: Date.now() }; localStorage.setItem(WAY, JSON.stringify(w));
-    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CLIENT, redirect_uri: REDIRECT, response_type: 'id_token', scope: 'openid email profile', state: w.state, nonce: w.nonce, prompt: 'select_account', hl: 'he' }));
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CLIENT, redirect_uri: REDIRECT, response_type: 'token id_token', scope: 'openid email profile', state: w.state, nonce: w.nonce, prompt: 'select_account', hl: 'he' }));
     return new Promise(function () {});
   }
   // back from Google: check that this is the sign-in that we started, then hand the token to Firebase
@@ -26,7 +26,8 @@
     if (!t) { if (h.get('error') !== 'access_denied') throw new Error('google: ' + h.get('error')); return; }
     var claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), function (x) { return x.charCodeAt(0); })));
     if (!w || w.state !== h.get('state') || w.nonce !== claims.nonce || Date.now() - w.at > 36e5) throw new Error('sign-in state mismatch');
-    await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(t));
+    try { await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(t)); }
+    catch (e) { var a = h.get('access_token'); if (!a) throw e; console.warn('id token refused, trying the access token', e); await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(null, a)); }
   }
 
   // friends and shared events; the Firestore rules allow each of these only to the people involved
@@ -74,7 +75,7 @@
     },
     signIn: function () {
       if (INAPP) return Promise.reject({ code: 'app/in-app-browser' });
-      if (SAME_TAB && (IOS || alone) && location.origin + location.pathname === REDIRECT) return leave();
+      if (SAME_TAB && (IOS || alone || /[?&]signin=tab/.test(location.search)) && location.origin + location.pathname === REDIRECT) return leave();
       var p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
       return A.signInWithPopup(auth, p).catch(function (e) { if (SAME_TAB && e && e.code === 'auth/popup-blocked') return leave(); throw e; });
     },
