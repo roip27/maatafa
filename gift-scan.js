@@ -12,6 +12,17 @@
     south: 'באר שבע,אשדוד,אשקלון,קריית גת,קרית גת,קריית מלאכי,קרית מלאכי,שדרות,נתיבות,אופקים,דימונה,ערד,אילת,ירוחם,מצפה רמון,רהט,גן יבנה,להבים,מיתר,עומר,ים המלח,עין בוקק'
   };
   var plain = function (s) { return s.replace(/["'׳״`´’”]/g, '').replace(/[-־–,.]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(מושב|קיבוץ|עיר|העיר|ישוב|יישוב|כפר נופש) /, ''); };
+  // letters that decorated fonts mix up; a town that differs only in up to two of these is that town
+  var LIKE = ['סםשט', 'בכ', 'דר', 'וזןי', 'החת', 'נג'];
+  function town(city) {
+    var c = plain(city), hit = []; if (c.length < 4 || area(c)) return city;
+    Object.keys(TOWNS).forEach(function (k) { TOWNS[k].split(',').forEach(function (t) {
+      var p = plain(t), n = 0; if (p.length !== c.length) return;
+      for (var i = 0; i < p.length; i++) if (p[i] !== c[i]) n += LIKE.some(function (g) { return g.indexOf(p[i]) >= 0 && g.indexOf(c[i]) >= 0; }) ? 1 : 9;
+      if (n <= 2) hit.push(t);
+    }); });
+    return hit.length === 1 ? hit[0] : city;
+  }
   function area(city) { var c = plain(city); return c && Object.keys(TOWNS).find(function (k) { return TOWNS[k].split(',').some(function (t) { return plain(t) === c; }); }) || ''; }
   var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
   var MSG = { signin: 'כדי למלא מתוך הזמנה צריך להיכנס עם Google.', limit: 'אפשר לקרוא עד 10 הזמנות ביום. נסו שוב מחר, או מלאו ידנית.', quota: 'קריאת ההזמנות נגמרה להיום. אפשר למלא ידנית.', bad_image: 'לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.', none: 'לא מצאנו פרטי אירוע בתמונה. נסו תמונה חדה יותר, או מלאו ידנית.', failed: 'הקריאה לא הצליחה. נסו שוב, או מלאו ידנית.' };
@@ -27,7 +38,7 @@
   function hebs(s) {
     s = ' ' + String(s || '').slice(0, 3000).replace(/["'׳״`´’”]/g, '').replace(/[^א-ת0-9]+/g, ' ') + ' '; var out = [];
     HM.forEach(function (m) {
-      var re = new RegExp(' ([א-ל]{1,2}) (?:ימים |יום )?(?:לחודש |לחדש |בחודש |בחדש )?[בל]?' + m[0] + '(?= )(?: (?:שנת |ה)?(תש[א-צ]{1,2})(?= ))?', 'g'), k;
+      var re = new RegExp(' ([א-ל]{1,2}) (?:ימים |יום )?(?:לחודש |לחדש |בחודש |בחדש )?[בלכ]?' + m[0] + '(?= )(?: (?:שנת |ה)?(תש[א-צ]{1,2})(?= ))?', 'g'), k;
       while ((k = re.exec(s))) { var d = gem(k[1]), y = 0; if (k[2]) { y = 5700; for (var c of k[2].slice(2)) y += { א: 1, ב: 2, ג: 3, ד: 4, ה: 5, ו: 6, ז: 7, ח: 8, ט: 9, י: 10, כ: 20, ל: 30, מ: 40, נ: 50, ס: 60, ע: 70, פ: 80, צ: 90 }[c] || 0; } if (d && !(out[0] && out[0].at === k.index)) out.push({ d: d, m: m[1].split(','), y: y, at: k.index }); }
     });
     return out;
@@ -71,6 +82,7 @@
     if (r.event_type === 'wedding' && /(^|[^א-ת])(ה?חינה|(ערב|ליל|מסיבת) [א-ת]ינה|(רגע|יום|ערב|קצת|לילה) לפני ה?(חופה|חתונה))(?![א-ת])/.test(all) && !/מתחתנ|נישוא|כלולות|חתונת/.test(all)) r = Object.assign({}, r, { event_type: 'henna' });
     // a town that is not in the copied text was made up
     if (all && plain(all).indexOf(plain(txt(r.city, 40))) < 0) r = Object.assign({}, r, { city: '' });
+    if (r.city) { var fix = town(txt(r.city, 40)); if (fix !== txt(r.city, 40)) r = Object.assign({}, r, { city: fix, address: txt(r.address, 70).replace(txt(r.city, 40), fix) }); }
     if (put(EV.indexOf(r.event_type) >= 0, 'סוג האירוע')) o.input.eventType = r.event_type;
     var d = date(r, now || new Date()); o.warn = d.warn; if (put(!!d.date, 'תאריך')) o.input.date = d.date;
     var t = /^(\d{1,2}):(\d{2})$/.exec(txt(r.start_time, 5)); if (t && +t[1] < 24) o.input.daytime = +t[1] >= 5 && +t[1] < 16;
