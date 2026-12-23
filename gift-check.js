@@ -1,7 +1,7 @@
 // Checks the town, street and venue that were read from an invitation against public lists, and corrects near misses.
-// Towns and streets: the official lists on data.gov.il (only the town is sent). Venues: OpenStreetMap through Overpass (town, street and venue; never for an event at home).
+// Towns and streets: the official lists on data.gov.il (only the town is sent). Venues: OpenStreetMap data through Photon (town, street and venue; never for an event at home).
 (function () {
-  var GOV = 'https://data.gov.il/api/3/action/datastore_search?limit=', TOWNS = '5c78e9fa-c2e2-4771-93ff-7f400a12f7ba', STREETS = '9ad3862c-8391-4b2f-84a4-2d4c68625f4b', MAP = 'https://overpass-api.de/api/interpreter';
+  var GOV = 'https://data.gov.il/api/3/action/datastore_search?limit=', TOWNS = '5c78e9fa-c2e2-4771-93ff-7f400a12f7ba', STREETS = '9ad3862c-8391-4b2f-84a4-2d4c68625f4b', MAP = 'https://photon.komoot.io/';
   var LIKE = ['סםשט', 'בכ', 'דר', 'וזןי', 'החת', 'נג', 'צע'], mem = {};
   var norm = function (s) { return String(s || '').replace(/["'׳״`´’”*]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^א-תa-z0-9]+/gi, ' ').replace(/וו/g, 'ו').replace(/יי/g, 'י').toLowerCase().trim(); };
   var KIND = /^(רחוב|רח|שדרות|שדרת|שד|דרך|סמטת|סמ|שביל|משעול|מבוא|כיכר|ככר) /;
@@ -16,7 +16,7 @@
   var room = function (n) { return n < 4 ? 0 : n < 6 ? 1 : n < 10 ? 1.5 : 2; };
   // the one closest name, or several when it is a tie
   function near(s, list, key) {
-    var m = room(s.length), best = m + .01, hits = [];
+    var m = room(s.length), best = m + .02, hits = [];
     list.forEach(function (t) { var k = key(t); if (Math.abs(k.length - s.length) > m) return; var d = dist(s, k); if (d < best - .01) { best = d; hits = [t]; } else if (Math.abs(d - best) < .02 && hits.length) hits.push(t); });
     return hits;
   }
@@ -37,15 +37,13 @@
     var w = n.split(' '); e = list.filter(function (t) { var h = noThe(street(t)).split(' '); return w.every(function (x) { return h.indexOf(x) >= 0; }); }); if (e.length && k.length > 2) return { hit: e[0] };
     e = near(k, list, street); return e.length === 1 ? { hit: e[0], fixed: true } : { maybe: e.slice(0, 3) };
   }
-  var rx = function (s) { return norm(s).split(' ').map(function (w) { return w.replace(/^קרית$/, 'קריי?ת').replace(/ו/g, 'וו?').replace(/י(?!\?)/g, 'יי?'); }).join('.{1,3}'); };
-  async function places(town, st, venue) {
-    var c = core(venue).split(' ').sort(function (a, b) { return b.length - a.length; })[0] || '', S = '[~"^(amenity|tourism|leisure|building|shop|club)$"~"."]';
-    var q = '[out:json][timeout:6];area["boundary"="administrative"]["name"~"^' + rx(town.split(' - ')[0]) + '"]["admin_level"~"^(7|8|9)$"]->.t;' + (st ? 'way["highway"]["name"~"' + rx(street(st)) + '"](area.t)->.s;nwr["name"]' + S + '(around.s:150);out tags center 400;' : '') + 'out count;'
-      + '(nwr["name"]["amenity"~"^(events_venue|conference_centre|community_centre|theatre)$"](area.t);nwr["name"]["tourism"="hotel"](area.t);' + (c.length > 2 ? 'nwr["name"~"' + rx(c) + '"]' + S + '(area.t);' : '') + ');out tags center 400;';
-    var j = await get(MAP, { method: 'POST', body: new URLSearchParams({ data: q }) }), k = j.elements.findIndex(function (x) { return x.type === 'count'; });
-    return { by: j.elements.slice(0, k), all: j.elements.slice(k + 1) };
+  // what the map has for these words, in this town
+  async function look(path, town) {
+    var j = await get(MAP + path), k = tkey(town);
+    return (j.features || []).map(function (f) { var p = f.properties; return { name: p.name || '', kind: p.osm_value || '', key: p.osm_key || '', street: p.street || '', no: p.housenumber || '', city: p.city || p.town || p.village || (p.osm_key === 'place' ? p.name : '') || '', at: f.geometry && f.geometry.coordinates }; })
+      .filter(function (x) { var c = tkey(x.city); return !c || c === k || c.indexOf(k + ' ') === 0 || k.indexOf(c + ' ') === 0; });
   }
-  var nm = function (x) { return x.tags['name:he'] || x.tags.name; }, hall = function (x) { return /^(events_venue|conference_centre)$/.test(x.tags.amenity || '') || /אירועים|אולמי/.test(nm(x)); };
+  var BOX = '&lang=default&bbox=34.2,29.4,35.9,33.4', placeLike = function (x) { return x.name && !/^(highway|place|boundary|railway|natural|waterway)$/.test(x.key); };
   // {city, address, venue, home} -> the same with corrections, and lines for the person
   async function run(a) {
     var o = { city: a.city, address: a.address, venue: a.venue, ok: [], fixed: [], warn: [], maybe: [], map: false }, town, st = null;
@@ -55,21 +53,27 @@
       if (town && m && tkey(m[1]) !== tkey(town.name)) {
         var L = await streets(town.id), s = m[1].trim(), f = findStreet(s, L); st = f.hit || null;
         if (L.length > 3 || st) {
-          if (st && f.fixed) { var pre = KIND.exec(s.replace(/["'׳״]/g, '') + ' '), to = ((pre && !KIND.test(norm(st) + ' ') ? s.split(' ')[0] + ' ' : '') + st).trim(); o.address = to + (m[2] ? ' ' + m[2] : ''); o.fixed.push([s, to]); }
+          if (st && f.fixed) { var bare = st.replace(/^(רחוב|רח'?|שדרות|שדרת|שד'?|דרך|סמטת|סמ'?|שביל|משעול|מבוא|כיכר|ככר) /, ''), to = KIND.test(norm(s) + ' ') ? s.split(' ')[0] + ' ' + bare : st; o.address = to + (m[2] ? ' ' + m[2] : ''); o.fixed.push([s, to]); }
           else if (st) o.ok.push('הרחוב'); else o.warn.push('לא מצאנו את "' + s + '" ברשימת הרחובות של ' + town.name + (f.maybe && f.maybe.length ? '. אולי ' + f.maybe.join(' או ') : ''));
         }
       }
     } catch (e) { console.warn('check address', e); o.off = true; }
     if (a.home || !town || !(a.venue || st)) return o;
     try {
-      var P = await places(town.name, st, a.venue), v = core(a.venue), same = function (x) { return [x.tags.name, x.tags['name:he'], x.tags.alt_name].some(function (n) { return n && noThe(core(n)) === noThe(v); }); }, key = function (x) { return core(nm(x)); }; o.map = true;
-      var uniq = function (l) { var s = {}; return l.filter(function (x) { var k = key(x); return k && !s[k] && (s[k] = 1); }); }, hit = v && P.by.find(same), far = v && !hit && P.all.find(same);
-      if (hit) o.ok.push('המקום');
-      else if (far) { var fs = far.tags['addr:street']; if (!a.address && fs) { o.address = (fs + ' ' + (far.tags['addr:housenumber'] || '')).trim(); o.added = o.address; o.ok.push('המקום'); } else if (st && fs && noThe(street(fs)) !== noThe(street(st))) o.warn.push('לפי המפה, ' + nm(far) + ' נמצא ברחוב ' + fs + '. בדקו את הכתובת'); else if (!st) o.ok.push('המקום'); }
-      else if (v) {
-        var c = near(v, uniq(P.by), key); if (!c.length) c = near(v, uniq(P.all.filter(hall)), key);
-        if (c.length === 1) { o.venue = nm(c[0]); o.fixed.push([a.venue, o.venue]); }
-        else { o.maybe = uniq(P.by.filter(hall)).map(nm).slice(0, 3); o.unknown = true; }
+      var v = core(a.venue), key = function (x) { return core(x.name); }, uniq = function (l) { var s = {}; return l.filter(function (x) { var k = key(x); return k && !s[k] && (s[k] = 1); }); };
+      var L1 = v ? (await look('api/?limit=8&q=' + encodeURIComponent(a.venue + ' ' + town.name) + BOX, town.name)).filter(placeLike) : [], hit = L1.find(function (x) { return noThe(key(x)) === noThe(v); }); o.map = true;
+      if (hit) {
+        if (!st && hit.street) { if (!a.address) { o.address = (hit.street + ' ' + hit.no).trim(); o.added = o.address; } o.ok.push('המקום'); }
+        else if (st && hit.street && noThe(street(hit.street)) !== noThe(street(st))) o.warn.push('לפי המפה, ' + hit.name + ' נמצא ברחוב ' + hit.street + '. בדקו את הכתובת');
+        else o.ok.push('המקום');
+      } else {
+        var by = []; if (st) { // other event venues close to the address
+          var g = (await look('api/?limit=5&q=' + encodeURIComponent(street(o.address) + ' ' + town.name) + BOX, town.name)).find(function (x) { return x.at && (x.key === 'highway' || x.no); });
+          if (g) by = (await look('reverse?limit=6&radius=0.4&lang=default&osm_tag=amenity:events_venue&lat=' + g.at[1] + '&lon=' + g.at[0], town.name)).filter(placeLike);
+        }
+        var c = v ? near(v, uniq(L1.filter(function (x) { return !st || !x.street || noThe(street(x.street)) === noThe(street(st)); }).concat(by)), key) : [];
+        if (c.length === 1) { o.venue = c[0].name; o.fixed.push([a.venue, o.venue]); }
+        else { o.maybe = uniq(by).map(function (x) { return x.name; }).slice(0, 3); o.unknown = !!v; }
       }
     } catch (e) { console.warn('check venue', e); }
     return o;
