@@ -75,6 +75,7 @@
     else { var g = gem(r.hebrew_date), h = hday(x), n = new Date(x); n.setDate(n.getDate() + 1); if (g && h && g !== h && g !== hday(n)) warn.push('התאריך הלועזי לא מתאים לתאריך העברי שבהזמנה. בדקו אותו'); }
     return { date: iso(x), warn: warn };
   }
+  var join = function (a, c) { return !a ? c || '' : !c || a.indexOf(c) >= 0 ? a : a + ', ' + c; };
   function fields(r, now) {
     r = r || {}; var o = { input: {}, warn: [], filled: [], missing: [] }, put = function (ok, name) { (ok ? o.filled : o.missing).push(name); return ok; };
     // a henna whose text also mentions the wedding is easily taken for one (and a decorated ח may be misread)
@@ -87,27 +88,35 @@
     var d = date(r, now || new Date()); o.warn = d.warn; if (put(!!d.date, 'תאריך')) o.input.date = d.date;
     var t = /^(\d{1,2}):(\d{2})$/.exec(txt(r.start_time, 5)); if (t && +t[1] < 24) o.input.daytime = +t[1] >= 5 && +t[1] < 16;
     var n = txt(r.names, 80); if (put(n, 'של מי האירוע')) o.personName = n;
-    var v = txt(r.venue_name, 80), a = [txt(r.address, 70), txt(r.city, 40)].filter(Boolean); if (a[1] && a[0].indexOf(a[1]) >= 0) a.pop();
-    if (put(v, 'שם המקום')) o.venueName = v; if (put(a.length, 'כתובת')) o.location = a.join(', ');
+    var v = txt(r.venue_name, 80), a = join(txt(r.address, 70), txt(r.city, 40)); o.raw = { address: txt(r.address, 70), city: txt(r.city, 40) };
+    if (put(v, 'שם המקום')) o.venueName = v; if (put(a, 'כתובת')) o.location = a;
     if (VEN.indexOf(r.venue_type) >= 0) o.input.venue = r.venue_type; var g = area(txt(r.city, 40)); if (put(g, 'אזור')) o.input.region = g;
     if (LEV.indexOf(r.venue_level) >= 0 && v) { o.input.level = r.venue_level; o.input.luxury = r.venue_level !== 'standard'; o.level = true; }
     o.empty = !o.input.date && !o.personName && !o.venueName; return o;
   }
-  async function shrink(file) {
+  async function shrink(file, side, max) {
+    side = side || 1600; max = max || 2e6;
     var u = URL.createObjectURL(file); try {
-      var i = new Image(); i.src = u; await i.decode(); var k = Math.min(1, 1600 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+      var i = new Image(); i.src = u; await i.decode(); var k = Math.min(1, side / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height);
-      for (var q = .88; ; q -= .15) { var s = c.toDataURL('image/jpeg', q); if (s.length < 2e6 || q < .5) return s; }
+      for (var q = .88; ; q -= .15) { var s = c.toDataURL('image/jpeg', q); if (s.length < max) return s; if (q < .4) { if (side < 700) return s; return await shrink(file, side * .75, max); } }
     } finally { URL.revokeObjectURL(u); }
   }
   var fail = function (k) { return Object.assign(new Error(k), { say: MSG[k] || MSG.failed }); };
-  async function read(file) {
+  async function read(file, step) {
     var tk = window.GIFT_BACKEND.token && await window.GIFT_BACKEND.token(); if (!tk) throw fail('signin');
     var img; try { img = await shrink(file); } catch (e) { throw fail('bad_image'); }
     var ab = new AbortController(), tm = setTimeout(function () { ab.abort(); }, 45000), j;
     try { var r = await fetch(URL_, { method: 'POST', signal: ab.signal, headers: { authorization: 'Bearer ' + tk, 'content-type': 'application/json' }, body: JSON.stringify({ image: img }) }); j = await r.json(); }
     catch (e) { console.error('scan', e); throw fail('failed'); } finally { clearTimeout(tm); }
-    if (!j.ok) throw fail(j.error); var o = fields(j.data); if (o.empty) throw fail('none'); return o;
+    if (!j.ok) throw fail(j.error); var o = fields(j.data); if (o.empty) throw fail('none');
+    if (window.GIFT_CHECK && (o.raw.city || o.raw.address)) {
+      if (step) step('check'); var k = await window.GIFT_CHECK.run({ city: o.raw.city, address: o.raw.address, venue: o.venueName || '', home: o.input.venue === 'home' || o.input.venue === 'abroad' });
+      if (o.input.venue !== 'abroad') { o.check = k; if (k.venue) o.venueName = k.venue; o.location = join(k.address, k.city); var g = area(k.city || ''); if (g) o.input.region = g; if (k.added && o.missing.indexOf('כתובת') >= 0) { o.missing.splice(o.missing.indexOf('כתובת'), 1); o.filled.push('כתובת'); } }
+    }
+    return o;
   }
-  window.GIFT_SCAN = { on: function () { return !!URL_; }, read: read, fields: fields };
+  window.GIFT_SCAN = {
+    // a small copy to keep with the event
+    small: function (file) { return shrink(file, 1400, 6e5); }, on: function () { return !!URL_; }, read: read, fields: fields };
 })();

@@ -11,3 +11,5 @@
 
 ## קריאת הזמנות
 `gift-scan.js` מקטין את התמונה ושולח אותה ל-Worker בשם `maatafa-scan` ב-Cloudflare (`worker/index.js`). חיבורים: `AI` (Workers AI) ו-`USE` (KV בשם maatafa-usage, סופר שימוש יומי). שינוי בקובץ כאן לא מתפרסם לבד, צריך להדביק אותו בעורך של Cloudflare וללחוץ Deploy.
+
+`gift-check.js` מצליב את היישוב והרחוב עם data.gov.il, ואת שם המקום עם נתוני OpenStreetMap דרך Photon (photon.komoot.io, שימוש הוגן בלבד). תמונת ההזמנה נשמרת מוקטנת ב-`users/{uid}/invites/{eventId}`.

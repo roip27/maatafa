@@ -77,6 +77,8 @@
         onUser({
           id: u.uid, email: u.email || '', name: name, photo: /^https:/.test(u.photoURL || '') ? u.photoURL : '', social: social(u, name), col: {
             doc: function (id) { var r = F.doc.apply(null, [db].concat(path, id)); return { set: function (v) { return F.setDoc(r, v); }, delete: function () { return F.deleteDoc(r); } }; },
+            // the invitation photos: kept apart from the journal, so that they load only when an event is opened
+            photo: function (id) { var r = F.doc(db, 'users', u.uid, 'invites', id); return { get: async function () { var d = await F.getDoc(r); return d.exists() ? d.data().image : null; }, set: function (v) { return F.setDoc(r, { image: v, at: new Date().toISOString() }); }, delete: function () { return F.deleteDoc(r); } }; },
             onSnapshot: function (ok, bad) { return F.onSnapshot(F.collection.apply(null, [db].concat(path)), { includeMetadataChanges: true }, ok, bad); }
           }
         });

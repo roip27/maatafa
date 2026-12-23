@@ -44,7 +44,7 @@
     if (Object.keys(pend).length) flush(); else if (!busy) { status('synced'); notice(''); }
   }
   function onUser(u) {
-    if (off) { off(); off = null; } me = u; col = null; clearTimeout(timer);
+    if (off) { off(); off = null; } if (me !== u) pics = {}; me = u; col = null; clearTimeout(timer);
     try { if (window.GIFT_FRIENDS) window.GIFT_FRIENDS.user(u); } catch (e) { console.error('friends', e); S.set({ social: 'off' }); }
     if (!u) return status('signedout');
     var owner = read(OWNER, null);
@@ -77,8 +77,15 @@
     signedout: 'כניסה עם חשבון Google שומרת את היומן ברשת, כך שהוא לא הולך לאיבוד ומופיע בכל מכשיר. בלי כניסה הוא נשמר רק במכשיר הזה.',
     error: 'אין כרגע חיבור לשמירה ברשת. הנתונים שמורים במכשיר הזה ויישלחו כשהחיבור יחזור.'
   };
+  // invitation photos, one for each event, in the person's own space
+  var pics = {}, photo = {
+    get: async function (id) { if (id in pics) return pics[id]; if (!col || !col.photo) throw new Error('offline'); return pics[id] = await col.photo(id).get(); },
+    put: async function (id, v) { if (!col || !col.photo) throw new Error('offline'); pics[id] = v; try { await Promise.race([col.photo(id).set(v), new Promise(function (_, no) { setTimeout(function () { no(new Error('slow')); }, 15000); })]); } catch (e) { console.error('photo', e); notice('תמונת ההזמנה לא נשמרה ברשת. בדקו את החיבור ונסו שוב.'); setTimeout(function () { notice(''); }, 8000); throw e; } },
+    del: function (id) { delete pics[id]; if (col && col.photo) col.photo(id).delete().catch(function (e) { console.error('photo', e); }); }
+  };
   window.GIFT_CLOUD = {
+    photo: photo,
     start: start, notice: notice, signIn: signIn, signOut: signOut, profile: function () { return me && { name: me.name, email: me.email || '', photo: me.photo || '' }; }, email: function () { return me && me.email || ''; }, text: function (c) { return TEXT[c] || TEXT.connecting; },
-    put: function (k, it) { queue(k + '_' + it.id, it); }, del: function (k, id) { queue(k + '_' + id, null); }
+    put: function (k, it) { queue(k + '_' + it.id, it); }, del: function (k, id) { if (k === 'ev') photo.del(id); queue(k + '_' + id, null); }
   };
 })();
