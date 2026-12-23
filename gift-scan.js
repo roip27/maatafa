@@ -22,9 +22,38 @@
     if (!/^[א-ל]{1,2}$/.test(w)) return 0; for (var c of w) { if (!V[c]) return 0; t += V[c]; } return t <= 30 ? t : 0;
   }
   function hday(d) { try { return Number(new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' }).format(d)); } catch (e) { return 0; } }
+  // Hebrew dates: "י׳ בסיוון תשפ״ז" -> {d, m: names of the month in the calendar, y or 0}
+  var HM = [['תשרי', 'Tishri'], ['(?:מר)?חשוו?ן', 'Heshvan'], ['כסלי?ו', 'Kislev'], ['טבת', 'Tevet'], ['שבט', 'Shevat'], ['אדר (?:א|ראשון)', 'Adar I'], ['אדר (?:ב|שני)', 'Adar II'], ['אדר', 'Adar,Adar I,Adar II'], ['ניסן', 'Nisan'], ['איי?ר', 'Iyar'], ['סיוו?ן', 'Sivan'], ['תמוז', 'Tamuz'], ['(?:מנחם )?אב', 'Av'], ['אלול', 'Elul']];
+  function hebs(s) {
+    s = ' ' + String(s || '').slice(0, 3000).replace(/["'׳״`´’”]/g, '').replace(/[^א-ת0-9]+/g, ' ') + ' '; var out = [];
+    HM.forEach(function (m) {
+      var re = new RegExp(' ([א-ל]{1,2}) (?:ימים |יום )?(?:לחודש |לחדש |בחודש |בחדש )?[בל]?' + m[0] + '(?= )(?: (?:שנת |ה)?(תש[א-צ]{1,2})(?= ))?', 'g'), k;
+      while ((k = re.exec(s))) { var d = gem(k[1]), y = 0; if (k[2]) { y = 5700; for (var c of k[2].slice(2)) y += { א: 1, ב: 2, ג: 3, ד: 4, ה: 5, ו: 6, ז: 7, ח: 8, ט: 9, י: 10, כ: 20, ל: 30, מ: 40, נ: 50, ס: 60, ע: 70, פ: 80, צ: 90 }[c] || 0; } if (d && !(out[0] && out[0].at === k.index)) out.push({ d: d, m: m[1].split(','), y: y, at: k.index }); }
+    });
+    return out;
+  }
+  // the day that has this Hebrew date and falls on the written weekday; without a year, the next one
+  function fromHeb(h, w, now) {
+    var f = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', month: 'long', year: 'numeric' }), x = h.y ? new Date(h.y - 3761, 7, 25, 12) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+    for (var i = 0; i < (h.y ? 430 : 1100); i++, x.setDate(x.getDate() + 1)) {
+      if (x.getDay() + 1 !== w) continue; var p = {}; f.formatToParts(x).forEach(function (q) { p[q.type] = q.value; });
+      if (+p.day === h.d && h.m.indexOf(p.month) >= 0 && (!h.y || parseInt(p.year || p.relatedYear, 10) === h.y)) return new Date(x);
+    }
+    return null;
+  }
+  function hebDate(r, now) {
+    var w = +r.weekday, L = hebs(r.hebrew_date).concat(hebs(r.text)); if (!L.length) return { warn: [] };
+    if (!(w >= 1 && w <= 7)) return { warn: ['בהזמנה יש רק תאריך עברי. בחרו את התאריך הלועזי'] };
+    try { for (var h of L) { var x = fromHeb(h, w, now); if (!x) continue;
+      var eve = /(^|[^א-ת])אור ל/.test(txt(r.hebrew_date, 80) + '\n' + (typeof r.text === 'string' ? r.text : '')); if (eve) x.setDate(x.getDate() - 1);
+      return { date: iso(x), warn: ['התאריך הלועזי חושב מהתאריך העברי שבהזמנה' + (eve ? ', ולפי "אור ל" האירוע הוא בערב שלפני' : '') + '. בדקו שהוא נכון'] };
+    } } catch (e) { console.error('hebrew date', e); }
+    return { warn: ['התאריך העברי שקראנו לא מתאים ליום בשבוע שבהזמנה. בחרו את התאריך'] };
+  }
+  var iso = function (x) { return x.getFullYear() + '-' + two(x.getMonth() + 1) + '-' + two(x.getDate()); };
   // the date, with a warning when the weekday or the Hebrew date in the invitation says otherwise
   function date(r, now) {
-    var d = +r.day, m = +r.month, y = +r.year, w = +r.weekday; if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return { warn: ['לא מצאנו תאריך בהזמנה'] };
+    var d = +r.day, m = +r.month, y = +r.year, w = +r.weekday; if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return hebDate(r, now);
     if (y > 0 && y < 100) y += 2000; var mk = function (y) { var x = new Date(y, m - 1, d, 12); return x.getMonth() === m - 1 ? x : null; }, x, warn = [];
     if (!(y >= 2000 && y <= now.getFullYear() + 5)) { // no year: the next such date, on the right weekday if one is written
       y = now.getFullYear(); var c = [y, y + 1, y + 2].map(mk).filter(function (q) { return q && q >= new Date(now.getFullYear(), now.getMonth(), now.getDate()); });
@@ -33,7 +62,7 @@
     if (!x) return { warn: ['התאריך בהזמנה לא ברור'] };
     if (w >= 1 && w <= 7 && x.getDay() + 1 !== w) warn.push('בהזמנה כתוב יום ' + DAYS[w - 1] + ', אבל התאריך שקראנו יוצא ביום ' + DAYS[x.getDay()] + '. בדקו את התאריך');
     else { var g = gem(r.hebrew_date), h = hday(x), n = new Date(x); n.setDate(n.getDate() + 1); if (g && h && g !== h && g !== hday(n)) warn.push('התאריך הלועזי לא מתאים לתאריך העברי שבהזמנה. בדקו אותו'); }
-    return { date: x.getFullYear() + '-' + two(x.getMonth() + 1) + '-' + two(x.getDate()), warn: warn };
+    return { date: iso(x), warn: warn };
   }
   function fields(r, now) {
     r = r || {}; var o = { input: {}, warn: [], filled: [], missing: [] }, put = function (ok, name) { (ok ? o.filled : o.missing).push(name); return ok; };
@@ -43,7 +72,7 @@
     // a town that is not in the copied text was made up
     if (all && plain(all).indexOf(plain(txt(r.city, 40))) < 0) r = Object.assign({}, r, { city: '' });
     if (put(EV.indexOf(r.event_type) >= 0, 'סוג האירוע')) o.input.eventType = r.event_type;
-    var d = date(r, now || new Date()); if (put(!!d.date, 'תאריך')) { o.input.date = d.date; o.warn = d.warn; }
+    var d = date(r, now || new Date()); o.warn = d.warn; if (put(!!d.date, 'תאריך')) o.input.date = d.date;
     var t = /^(\d{1,2}):(\d{2})$/.exec(txt(r.start_time, 5)); if (t && +t[1] < 24) o.input.daytime = +t[1] >= 5 && +t[1] < 16;
     var n = txt(r.names, 80); if (put(n, 'של מי האירוע')) o.personName = n;
     var v = txt(r.venue_name, 80), a = [txt(r.address, 70), txt(r.city, 40)].filter(Boolean); if (a[1] && a[0].indexOf(a[1]) >= 0) a.pop();
