@@ -89,6 +89,7 @@
       var p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
       return A.signInWithPopup(auth, p).catch(function (e) { if (SAME_TAB && e && e.code === 'auth/popup-blocked') return leave(); throw e; });
     },
+    token: async function () { return auth && auth.currentUser ? auth.currentUser.getIdToken() : null; },
     signOut: function () { return A.signOut(auth); }
   };
 })();

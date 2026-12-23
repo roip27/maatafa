@@ -1,0 +1,67 @@
+// Fills the event form from a photo of the invitation. The photo is made smaller here, read by the worker, and never stored.
+(function () {
+  var URL_ = 'https://maatafa-scan.roip27.workers.dev/', EV = ['wedding', 'bar_mitzvah', 'bat_mitzvah', 'brit', 'brita', 'henna', 'bachelor', 'round_birthday', 'birthday', 'housewarming', 'challah', 'other'];
+  var VEN = ['hall', 'restaurant', 'home', 'rented', 'synagogue', 'abroad'], LEV = ['standard', 'premium', 'luxury'];
+  // towns by the app's areas; a town that is not here leaves the area to the person
+  var TOWNS = {
+    center: 'תל אביב,תל אביב יפו,יפו,רמת גן,גבעתיים,בני ברק,חולון,בת ים,ראשון לציון,פתח תקווה,פתח תקוה,רחובות,נס ציונה,לוד,רמלה,קריית אונו,קרית אונו,אור יהודה,יהוד,גבעת שמואל,ראש העין,שוהם,מודיעין,יבנה,אזור,סביון,גני תקווה,באר יעקב,גדרה,מזכרת בתיה,אלעד,כפר חב״ד,בית דגן,קריית עקרון',
+    sharon: 'נתניה,הרצליה,רעננה,כפר סבא,הוד השרון,רמת השרון,חדרה,כפר יונה,אבן יהודה,תל מונד,קדימה,קדימה צורן,פרדס חנה,פרדס חנה כרכור,קיסריה,בנימינה,אור עקיבא,טייבה,טירה,קלנסואה,עמק חפר,געש,שפיים,יקום,זכרון יעקב,זיכרון יעקב,כפר ויתקין,בית יצחק',
+    jerusalem: 'ירושלים,מבשרת ציון,בית שמש,מעלה אדומים,אבו גוש,ביתר עילית,גבעת זאב,אפרת,מוצא',
+    haifa: 'חיפה,קריית אתא,קרית אתא,קריית ביאליק,קרית ביאליק,קריית מוצקין,קרית מוצקין,קריית ים,קרית ים,קריית חיים,קרית חיים,נשר,טירת כרמל,טירת הכרמל,עתלית,דלית אל כרמל,עוספיא,רכסים,יגור,קריית טבעון,קרית טבעון',
+    north: 'נהריה,עכו,כרמיאל,צפת,טבריה,עפולה,נצרת,נוף הגליל,נצרת עילית,מעלות,מעלות תרשיחא,קריית שמונה,קרית שמונה,ראש פינה,יקנעם,יקנעם עילית,מגדל העמק,בית שאן,שלומי,כפר ורדים,שפרעם,טמרה,סחנין,מג׳דל שמס,קצרין,רגבה,לוחמי הגטאות,שבי ציון,מטולה,חצור הגלילית,יסוד המעלה,כפר תבור,נהלל,גשר הזיו,כברי,עברון,סער,בוסתן הגליל,אום אל פחם',
+    south: 'באר שבע,אשדוד,אשקלון,קריית גת,קרית גת,קריית מלאכי,קרית מלאכי,שדרות,נתיבות,אופקים,דימונה,ערד,אילת,ירוחם,מצפה רמון,רהט,גן יבנה,להבים,מיתר,עומר,ים המלח,עין בוקק'
+  };
+  var plain = function (s) { return s.replace(/["'׳״`´’”]/g, '').replace(/[-־–,.]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(מושב|קיבוץ|עיר|העיר|ישוב|יישוב|כפר נופש) /, ''); };
+  function area(city) { var c = plain(city); return c && Object.keys(TOWNS).find(function (k) { return TOWNS[k].split(',').some(function (t) { return plain(t) === c; }); }) || ''; }
+  var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  var MSG = { signin: 'כדי למלא מתוך הזמנה צריך להיכנס עם Google.', limit: 'אפשר לקרוא עד 10 הזמנות ביום. נסו שוב מחר, או מלאו ידנית.', quota: 'קריאת ההזמנות נגמרה להיום. אפשר למלא ידנית.', bad_image: 'לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.', none: 'לא מצאנו פרטי אירוע בתמונה. נסו תמונה חדה יותר, או מלאו ידנית.', failed: 'הקריאה לא הצליחה. נסו שוב, או מלאו ידנית.' };
+  var txt = function (v, n) { return String(typeof v === 'string' || typeof v === 'number' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n); }, two = function (n) { return ('0' + n).slice(-2); };
+  function gem(s) { // the day of a Hebrew date, e.g. ט"ז = 16
+    var w = txt(s, 60).replace(/["'׳״`´’”]/g, '').split(' ').filter(function (x) { return !/^(יום|ליל|ערב|אור|ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)$/.test(x); })[0] || '';
+    var V = { א: 1, ב: 2, ג: 3, ד: 4, ה: 5, ו: 6, ז: 7, ח: 8, ט: 9, י: 10, כ: 20, ל: 30 }, t = 0;
+    if (!/^[א-ל]{1,2}$/.test(w)) return 0; for (var c of w) { if (!V[c]) return 0; t += V[c]; } return t <= 30 ? t : 0;
+  }
+  function hday(d) { try { return Number(new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' }).format(d)); } catch (e) { return 0; } }
+  // the date, with a warning when the weekday or the Hebrew date in the invitation says otherwise
+  function date(r, now) {
+    var d = +r.day, m = +r.month, y = +r.year, w = +r.weekday; if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return { warn: ['לא מצאנו תאריך בהזמנה'] };
+    if (y > 0 && y < 100) y += 2000; var mk = function (y) { var x = new Date(y, m - 1, d, 12); return x.getMonth() === m - 1 ? x : null; }, x, warn = [];
+    if (!(y >= 2000 && y <= now.getFullYear() + 5)) { // no year: the next such date, on the right weekday if one is written
+      y = now.getFullYear(); var c = [y, y + 1, y + 2].map(mk).filter(function (q) { return q && q >= new Date(now.getFullYear(), now.getMonth(), now.getDate()); });
+      x = (w && c.find(function (q) { return q.getDay() + 1 === w; })) || c[0]; warn.push('השנה לא כתובה בהזמנה, אז בדקו אותה');
+    } else x = mk(y);
+    if (!x) return { warn: ['התאריך בהזמנה לא ברור'] };
+    if (w >= 1 && w <= 7 && x.getDay() + 1 !== w) warn.push('בהזמנה כתוב יום ' + DAYS[w - 1] + ', אבל התאריך שקראנו יוצא ביום ' + DAYS[x.getDay()] + '. בדקו את התאריך');
+    else { var g = gem(r.hebrew_date), h = hday(x), n = new Date(x); n.setDate(n.getDate() + 1); if (g && h && g !== h && g !== hday(n)) warn.push('התאריך הלועזי לא מתאים לתאריך העברי שבהזמנה. בדקו אותו'); }
+    return { date: x.getFullYear() + '-' + two(x.getMonth() + 1) + '-' + two(x.getDate()), warn: warn };
+  }
+  function fields(r, now) {
+    r = r || {}; var o = { input: {}, warn: [], filled: [], missing: [] }, put = function (ok, name) { (ok ? o.filled : o.missing).push(name); return ok; };
+    if (put(EV.indexOf(r.event_type) >= 0, 'סוג האירוע')) o.input.eventType = r.event_type;
+    var d = date(r, now || new Date()); if (put(!!d.date, 'תאריך')) { o.input.date = d.date; o.warn = d.warn; }
+    var t = /^(\d{1,2}):(\d{2})$/.exec(txt(r.start_time, 5)); if (t && +t[1] < 24) o.input.daytime = +t[1] >= 5 && +t[1] < 16;
+    var n = txt(r.names, 80); if (put(n, 'של מי האירוע')) o.personName = n;
+    var v = txt(r.venue_name, 80), a = [txt(r.address, 70), txt(r.city, 40)].filter(Boolean); if (a[1] && a[0].indexOf(a[1]) >= 0) a.pop();
+    if (put(v, 'שם המקום')) o.venueName = v; if (put(a.length, 'כתובת')) o.location = a.join(', ');
+    if (VEN.indexOf(r.venue_type) >= 0) o.input.venue = r.venue_type; var g = area(txt(r.city, 40)); if (put(g, 'אזור')) o.input.region = g;
+    if (LEV.indexOf(r.venue_level) >= 0 && v) { o.input.level = r.venue_level; o.input.luxury = r.venue_level !== 'standard'; o.level = true; }
+    o.empty = !o.input.date && !o.personName && !o.venueName; return o;
+  }
+  async function shrink(file) {
+    var u = URL.createObjectURL(file); try {
+      var i = new Image(); i.src = u; await i.decode(); var k = Math.min(1, 1600 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height);
+      for (var q = .88; ; q -= .15) { var s = c.toDataURL('image/jpeg', q); if (s.length < 2e6 || q < .5) return s; }
+    } finally { URL.revokeObjectURL(u); }
+  }
+  var fail = function (k) { return Object.assign(new Error(k), { say: MSG[k] || MSG.failed }); };
+  async function read(file) {
+    var tk = window.GIFT_BACKEND.token && await window.GIFT_BACKEND.token(); if (!tk) throw fail('signin');
+    var img; try { img = await shrink(file); } catch (e) { throw fail('bad_image'); }
+    var ab = new AbortController(), tm = setTimeout(function () { ab.abort(); }, 45000), j;
+    try { var r = await fetch(URL_, { method: 'POST', signal: ab.signal, headers: { authorization: 'Bearer ' + tk, 'content-type': 'application/json' }, body: JSON.stringify({ image: img }) }); j = await r.json(); }
+    catch (e) { console.error('scan', e); throw fail('failed'); } finally { clearTimeout(tm); }
+    if (!j.ok) throw fail(j.error); var o = fields(j.data); if (o.empty) throw fail('none'); return o;
+  }
+  window.GIFT_SCAN = { on: function () { return !!URL_; }, read: read, fields: fields };
+})();
