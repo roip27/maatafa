@@ -45,6 +45,7 @@
   }
   function onUser(u) {
     if (off) { off(); off = null; } me = u; col = null; clearTimeout(timer);
+    try { if (window.GIFT_FRIENDS) window.GIFT_FRIENDS.user(u); } catch (e) { console.error('friends', e); S.set({ social: 'off' }); }
     if (!u) return status('signedout');
     var owner = read(OWNER, null);
     if (owner && owner !== u.id) { pend = {}; write(PEND, null); write(OWNER, null); S.set({ events: [], received: [] }); S.save(); write(OWNER, u.id); }
@@ -73,7 +74,7 @@
     error: 'אין כרגע חיבור לשמירה ברשת. הנתונים שמורים במכשיר הזה ויישלחו כשהחיבור יחזור.'
   };
   window.GIFT_CLOUD = {
-    start: start, signIn: signIn, signOut: signOut, email: function () { return me && me.email || ''; }, text: function (c) { return TEXT[c] || TEXT.connecting; },
+    start: start, notice: notice, signIn: signIn, signOut: signOut, email: function () { return me && me.email || ''; }, text: function (c) { return TEXT[c] || TEXT.connecting; },
     put: function (k, it) { queue(k + '_' + it.id, it); }, del: function (k, id) { queue(k + '_' + id, null); }
   };
 })();
