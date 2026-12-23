@@ -39,7 +39,9 @@
     r = r || {}; var o = { input: {}, warn: [], filled: [], missing: [] }, put = function (ok, name) { (ok ? o.filled : o.missing).push(name); return ok; };
     // a henna whose text also mentions the wedding is easily taken for one (and a decorated ח may be misread)
     var all = typeof r.text === 'string' ? r.text : '';
-    if (r.event_type === 'wedding' && /(^|[^א-ת])(ה?חינה|(ערב|ליל|מסיבת) [א-ת]ינה)(?![א-ת])/.test(all) && !/מתחתנ|נישוא|כלולות|חתונת/.test(all)) r = Object.assign({}, r, { event_type: 'henna' });
+    if (r.event_type === 'wedding' && /(^|[^א-ת])(ה?חינה|(ערב|ליל|מסיבת) [א-ת]ינה|(רגע|יום|ערב|קצת|לילה) לפני ה?(חופה|חתונה))(?![א-ת])/.test(all) && !/מתחתנ|נישוא|כלולות|חתונת/.test(all)) r = Object.assign({}, r, { event_type: 'henna' });
+    // a town that is not in the copied text was made up
+    if (all && plain(all).indexOf(plain(txt(r.city, 40))) < 0) r = Object.assign({}, r, { city: '' });
     if (put(EV.indexOf(r.event_type) >= 0, 'סוג האירוע')) o.input.eventType = r.event_type;
     var d = date(r, now || new Date()); if (put(!!d.date, 'תאריך')) { o.input.date = d.date; o.warn = d.warn; }
     var t = /^(\d{1,2}):(\d{2})$/.exec(txt(r.start_time, 5)); if (t && +t[1] < 24) o.input.daytime = +t[1] >= 5 && +t[1] < 16;
