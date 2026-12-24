@@ -94,7 +94,22 @@
     var o = j && j.ok && Array.isArray(j.options) ? j.options.map(function (x) { return String(x || '').trim(); }).filter(function (x) { return x.length > 8 && x.length < 1500 && /[א-ת]/.test(x); }) : [];
     if (!o.length) throw Object.assign(new Error('bless'), { code: j && j.error || 'failed' }); return o;
   }
+  var words = function (t) { return (String(t).match(/[א-ת"']+/g) || []); };
+  var split = function (t) { return String(t).split(/(?<=[.!?])\s+/).map(function (x) { return x.trim(); }).filter(Boolean); };
+  // how much of the shorter text is also in the other one
+  function near(a, b) { a = words(a); b = words(b); var s = {}; b.forEach(function (w) { s[w] = 1; }); var n = a.filter(function (w) { return s[w]; }).length; return n / Math.max(1, Math.max(a.length, b.length)); }
+  function distinct(l) { return l.filter(function (t, i) { return !l.slice(0, i).some(function (o) { return near(t, o) > .72; }); }); }
+  // Three really different blessings after the helper's answer. When it only added sentences to the text (a personal
+  // detail), the same sentence goes into the other ready blessings of this style too.
+  function mix(text, got, ready) {
+    var had = split(text), keep = got.filter(function (g) { var s = split(g); return had.every(function (h) { return s.some(function (x) { return near(h, x) > .85; }); }); }), out;
+    var extra = keep.map(function (g) { return split(g).filter(function (x) { return !had.some(function (h) { return near(h, x) > .85; }); }).join(' '); }).filter(Boolean);
+    var others = ready.filter(function (r) { return near(r, text) < .6; });
+    if (extra.length) out = [keep[0]].concat(others.map(function (r, i) { return r + ' ' + extra[(i + 1) % extra.length]; })); else out = got.concat(others);
+    return distinct(out).slice(0, 3);
+  }
   window.GIFT_BLESS = {
+    mix: mix, distinct: distinct,
     STYLES: [['warm', 'מרגש', '💛'], ['funny', 'מצחיק', '😄'], ['short', 'קצר', '✨'], ['trad', 'מסורתי', '🕯️']],
     fixed: function (type) { return FIXED[type]; },
     base: function (type, style, name, g) { var k = T[KIND[type] || 'other']; return k[style].map(function (t) { return fill(t, String(name || '').trim(), g); }); },
