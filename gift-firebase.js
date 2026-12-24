@@ -44,11 +44,11 @@
     var list = function (snap) { return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }); };
     var mine = function (c) { return F.query(F.collection(db, c), F.where('members', 'array-contains', u.uid)); };
     return {
-      createInvite: async function () {
+      createInvite: async function (ev, group) {
         var b = crypto.getRandomValues(new Uint8Array(15)), t = btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_');
-        await F.setDoc(F.doc(db, 'invites', t), { from: u.uid, name: name, expires: F.Timestamp.fromMillis(Date.now() + 7 * 864e5) }); return t;
+        await F.setDoc(F.doc(db, 'invites', t), Object.assign({ from: u.uid, name: name, expires: F.Timestamp.fromMillis(Date.now() + 7 * 864e5) }, ev ? { event: ev, group: !!group } : null)); return t;
       },
-      getInvite: async function (t) { var d = await F.getDoc(F.doc(db, 'invites', t)); if (!d.exists()) return null; var v = d.data(); return { from: v.from, name: v.name, expires: v.expires.toMillis() }; },
+      getInvite: async function (t) { var d = await F.getDoc(F.doc(db, 'invites', t)); if (!d.exists()) return null; var v = d.data(); return { from: v.from, name: v.name, expires: v.expires.toMillis(), event: v.event, group: v.group }; },
       accept: async function (i) {
         var n = {}, d; n[i.from] = i.name; n[u.uid] = name; d = { members: [i.from, u.uid], names: n }; if (i.req) d.request = i.req; else d.invite = i.token;
         await F.setDoc(F.doc(db, 'links', i.from + '_' + u.uid), d); if (i.req) await F.deleteDoc(F.doc(db, 'requests', i.req));
@@ -61,7 +61,9 @@
       unlink: function (id) { return F.deleteDoc(F.doc(db, 'links', id)); },
       shares: function (ok, bad) { return F.onSnapshot(mine('shared'), function (s) { ok(list(s)); }, bad); },
       // the owner's fields only, so the friends' answers in "going" stay
-      share: function (id, d) { return F.setDoc(F.doc(db, 'shared', id), d, { mergeFields: ['owner', 'ownerName', 'members', 'details'] }); },
+      share: function (id, d) { return F.setDoc(F.doc(db, 'shared', id), d, { mergeFields: Object.keys(d) }); },
+      // joining an event with the link that its owner sent
+      enter: function (id, t) { return F.updateDoc(F.doc(db, 'shared', id), 'members', F.arrayUnion(u.uid), new F.FieldPath('via', u.uid), t); },
       going: function (id, v) { return F.updateDoc(F.doc(db, 'shared', id), new F.FieldPath('going', u.uid), v); },
       unshare: function (id) { return F.deleteDoc(F.doc(db, 'shared', id)); }
     };
