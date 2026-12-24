@@ -2,9 +2,9 @@
 // what to say (names, amounts) is kept on the device and is put together by sw.js.
 (function () {
   var URL_ = 'https://maatafa-scan.roip27.workers.dev/', CFG = 'maatafa.rem', SIG = 'maatafa.rem.sig', BOX = 'maatafa-rem', S, timer, state = 'off', busy = false;
-  var DEF = { on: false, w: true, wt: '19:00', d: true, dt: '18:00', b: true, bt: '15:00', sat: true, amt: true };
+  var DEF = { on: false, w: true, wt: '19:00', d: true, dt: '18:00', b: true, bt: '15:00', sat: true };
   var DRESS = ['wedding', 'henna', 'bar_mitzvah', 'bat_mitzvah'];
-  function cfg() { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(CFG) || '{}')); } catch (e) { return Object.assign({}, DEF); } }
+  function cfg() { var on = false; try { on = !!JSON.parse(localStorage.getItem(CFG) || '{}').on; } catch (e) {} return Object.assign({}, DEF, { on: on }); }
   function save(c) { try { localStorage.setItem(CFG, JSON.stringify(c)); } catch (e) {} }
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   var alone = function () { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); };
@@ -22,7 +22,7 @@
     var o = [];
     events.forEach(function (e) {
       var i = e.input; if (e.cancelled || i.attending === false || !/^\d{4}-\d\d-\d\d$/.test(i.date)) return;
-      var add = function (kind, back, hm) { var at = when(i.date, back, hm, kind, c.sat); if (at > now) o.push({ k: kind, id: e.id, at: at, date: i.date, title: e.title, amount: kind === 'd' && c.amt ? (e.planned != null ? e.planned : e.chosen) : 0, done: kind === 'b' && !!(e.bless && e.bless.text) }); };
+      var add = function (kind, back, hm) { var at = when(i.date, back, hm, kind, c.sat); if (at > now) o.push({ k: kind, id: e.id, at: at, date: i.date, title: e.title, done: kind === 'b' && !!(e.bless && e.bless.text) }); };
       if (c.w && DRESS.indexOf(i.eventType) >= 0) add('w', 7, c.wt);
       if (c.d) add('d', 1, c.dt);
       if (c.b) add('b', 0, i.daytime ? '10:00' : c.bt);
@@ -56,7 +56,6 @@
     start: function (store) { S = store; var last; S.on(function () { var s = S.get(); if (s.events !== last || state === 'wait') { last = s.events; if (cfg().on) later(); } }); later(); },
     // on | off | blocked | ios (must be opened from the home screen) | none
     status: function () { if (IOS && !alone()) return 'ios'; if (!can()) return 'none'; if (Notification.permission === 'denied') return 'blocked'; return cfg().on && Notification.permission === 'granted' ? 'on' : 'off'; },
-    set: function (p) { save(Object.assign(cfg(), p)); S.set({}); later(); },
     on: async function () {
       // asked straight from the tap: phones refuse otherwise
       var p = await Notification.requestPermission(); if (p !== 'granted') { S.set({}); return false; }

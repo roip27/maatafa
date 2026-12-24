@@ -20,9 +20,9 @@ function rel(date) {
   return k <= 0 ? 'היום' : k === 1 ? 'מחר' : 'ביום ' + DAYS[d.getDay()];
 }
 function say(x) {
-  if (x.k === 't') return ['זה עובד! 🎉', 'כאן יופיעו התזכורות לאירועים שלך.'];
+  if (x.k === 't') return ['זה עובד! 🎉', 'מכאן נזכיר לכם לפני כל אירוע.'];
   if (x.k === 'w') return ['עוד שבוע: ' + x.title, 'יש כבר מה ללבוש? 👗'];
-  if (x.k === 'd') return [rel(x.date) + ': ' + x.title, x.amount ? 'תכננתם ' + x.amount.toLocaleString('en-US') + ' ₪. נשאר הסכום, והמזומן כבר מוכן? 💌' : 'סגרתם כמה לשים? והמזומן כבר מוכן? 💌'];
+  if (x.k === 'd') return [rel(x.date) + ': ' + x.title, 'סגרתם כמה לשים? והמזומן כבר מוכן? 💌'];
   return [rel(x.date) + ' חוגגים: ' + x.title, x.done ? 'הברכה מוכנה ומחכה לכם באירוע 💛' : 'כבר כתבתם ברכה? העוזר מוכן לכתוב איתכם ✍️'];
 }
 async function remind() {
