@@ -23,7 +23,7 @@
   // ---- one envelope for a group ----
   var KEEP = F.concat(['relation', 'friendRelation', 'contact', 'adults', 'teens', 'kids', 'attending', 'secondEvent', 'giftValue', 'theyGave']);
   function canon(v) { if (Array.isArray(v)) return '[' + v.map(canon).join() + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined && v[k] !== null && v[k] !== ''; }).map(function (k) { return k + ':' + canon(v[k]); }).join() + '}'; return JSON.stringify(v === undefined ? null : v); }
-  function pack(e) { var i = {}; KEEP.forEach(function (k) { if (e.input[k] !== undefined) i[k] = e.input[k]; }); return { input: i, title: e.title, personName: e.personName, venueName: e.venueName, location: e.location, stops: e.stops, result: e.result, chosen: e.chosen, planned: e.planned, gaveActual: e.gaveActual }; }
+  function pack(e) { var i = {}; KEEP.forEach(function (k) { if (e.input[k] !== undefined) i[k] = e.input[k]; }); return { input: i, title: e.title, personName: e.personName, venueName: e.venueName, location: e.location, stops: e.stops, result: e.result, chosen: e.chosen, planned: e.planned, gaveActual: e.gaveActual, bless: e.bless && e.bless.text ? { text: e.bless.text, body: e.bless.body, sign: e.bless.sign, style: e.bless.style } : undefined }; }
   function hash(p) { var s = canon(p), a = 5381, b = 52711; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); a = (a * 33 ^ c) >>> 0; b = (b * 31 ^ c) >>> 0; } return a.toString(36) + b.toString(36); }
   // what a friend sent is checked before it is used; null when it is not a plan
   function parse(d) {
@@ -34,6 +34,7 @@
       if (!ok || typeof p.title !== 'string' || !S.valid(Object.assign({ title: p.title, personName: String(p.personName || '') }, i)) || !(d.details.rev > 0)) return null;
       var c = S.calc(i), r = p.result || {}, o = { input: i, title: p.title.slice(0, 120), personName: String(p.personName || '').slice(0, 80), venueName: str(p.venueName, 80), location: str(p.location, 120), stops: S.stops(p.stops), chosen: num(p.chosen) === undefined ? c.rec : p.chosen, planned: num(p.planned), gaveActual: num(p.gaveActual), result: {} };
       ['min', 'rec', 'generous', 'chai'].forEach(function (k) { o.result[k] = num(r[k]) === undefined ? c[k] : r[k]; });
+      if (p.bless && str(p.bless.text, 1600)) o.bless = { text: str(p.bless.text, 1600), body: str(p.bless.body, 1500), sign: str(p.bless.sign, 60), style: str(p.bless.style, 10) };
       return o;
     } catch (x) { return null; }
   }

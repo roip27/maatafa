@@ -15,3 +15,9 @@
 `gift-scan.js` מקטין את התמונה ושולח אותה ל-Worker בשם `maatafa-scan` ב-Cloudflare (`worker/index.js`). חיבורים: `AI` (Workers AI) ו-`USE` (KV בשם maatafa-usage, סופר שימוש יומי). שינוי בקובץ כאן לא מתפרסם לבד, צריך להדביק אותו בעורך של Cloudflare וללחוץ Deploy.
 
 `gift-check.js` מצליב את היישוב והרחוב עם data.gov.il, ואת שם המקום עם נתוני OpenStreetMap דרך Photon (photon.komoot.io, שימוש הוגן בלבד). תמונת ההזמנה נשמרת מוקטנת ב-`users/{uid}/invites/{eventId}`.
+
+## תזכורות
+`src/gift-remind.js` מחשב את מועדי התזכורות ושומר בטלפון את מה שיוצג. ה-Worker שומר ב-KV (`p:<מכשיר>`) רק כתובת Push ומועדים, ומתעורר כל 15 דקות (Cron Trigger `*/15 * * * *`) לשלוח הודעה ריקה. `sw.js` מרכיב ממנה את הטקסט. מפתחות ה-VAPID נוצרים ב-Worker ונשמרים ב-KV (`vapid`): אם מוחקים אותם, כל המכשירים צריכים להפעיל מחדש.
+
+## ברכות
+`src/gift-bless.js`: מאגר ברכות כתוב מראש. העוזר ב-Worker (`bless`) רק עורך או משלב פרט אישי, כי המודל החינמי טועה בעברית כשהוא כותב מאפס.
